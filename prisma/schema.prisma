@@ -1,0 +1,383 @@
+// ==========================
+// GENERATOR & DATASOURCE
+// ==========================
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================
+// ENUMS
+// ==========================
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum AuthProviderType {
+  LOCAL
+  GOOGLE
+}
+
+enum VerificationType {
+  EMAIL_VERIFY
+  RESET_PASSWORD
+}
+
+enum Gender {
+  MEN
+  WOMEN
+  UNISEX
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  HIDDEN
+}
+
+enum VariantStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ImageType {
+  THUMBNAIL
+  GALLERY
+  DETAIL
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
+// ==========================
+// USER & AUTH
+// ==========================
+model User {
+  id        String   @id @default(uuid())
+  phone     String   @unique
+  email     String?
+  fullName  String?
+  role      UserRole @default(USER)
+
+  providers     AuthProvider[]
+  refreshTokens RefreshToken[]
+  carts         Cart[]
+  orders        Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Otp {
+  id        String   @id @default(uuid())
+  phone     String
+  otpHash   String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([phone])
+  @@map("otps")
+}
+
+model AuthProvider {
+  id         String            @id @default(uuid())
+  provider   AuthProviderType
+  providerId String?
+  userId     String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([provider, providerId])
+  @@map("auth_providers")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@map("refresh_tokens")
+}
+
+// ==========================
+// CATALOG
+// ==========================
+model Brand {
+  id   String @id @default(uuid())
+  name String
+  slug String @unique
+
+  products Product[]
+
+  @@map("brands")
+}
+
+model Product {
+  id          String        @id @default(uuid())
+  name        String
+  slug        String        @unique
+  description String?
+  gender      Gender
+  status      ProductStatus @default(ACTIVE)
+
+  brandId String?
+  brand   Brand? @relation(fields: [brandId], references: [id])
+
+  variants   ProductVariant[]
+  images     ProductImage[]
+  categories ProductCategory[]
+  saleLinks  SaleCampaignProduct[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("products")
+}
+
+model ProductVariant {
+  id        String @id @default(uuid())
+  sku       String @unique
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  colorId String
+  sizeId  String
+
+  price      Int
+  salePrice Int?
+  stock     Int
+
+  status VariantStatus @default(ACTIVE)
+
+  color Color @relation(fields: [colorId], references: [id])
+  size  Size  @relation(fields: [sizeId], references: [id])
+
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([productId])
+  @@index([colorId])
+  @@index([sizeId])
+  @@index([price])
+  @@map("product_variants")
+}
+
+model Color {
+  id      String @id @default(uuid())
+  name    String @unique
+  hexCode String?
+
+  variants ProductVariant[]
+
+  @@map("colors")
+}
+
+model Size {
+  id        String @id @default(uuid())
+  name      String @unique
+  sortOrder Int
+
+  variants ProductVariant[]
+
+  @@map("sizes")
+}
+
+model Category {
+  id       String  @id @default(uuid())
+  name     String
+  slug     String  @unique
+  parentId String?
+
+  isActive Boolean @default(true)
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+
+  products ProductCategory[]
+
+  @@map("categories")
+}
+
+model ProductCategory {
+  productId  String
+  categoryId String
+
+  product  Product  @relation(fields: [productId], references: [id])
+  category Category @relation(fields: [categoryId], references: [id])
+
+  @@id([productId, categoryId])
+  @@map("product_categories")
+}
+
+model ProductImage {
+  id        String @id @default(uuid())
+  productId String
+  variantId String?
+
+  url      String
+  position Int
+  type     ImageType
+
+  publicId String @unique
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+// ==========================
+// LANDING (NEW)
+// ==========================
+model Banner {
+  id        String   @id @default(uuid())
+  title     String?
+  imageUrl  String
+  link      String?
+  position  Int      @default(0)
+
+  isActive  Boolean  @default(true)
+  startAt   DateTime?
+  endAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, position])
+  @@map("banners")
+}
+
+model LandingSection {
+  key       String   @id
+  order     Int
+  isActive  Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([order])
+  @@map("landing_sections")
+}
+
+model PageSEO {
+  id          String @id @default(uuid())
+  page        String @unique
+  title       String
+  description String
+  h1          String
+  content     String?
+
+  updatedAt DateTime @updatedAt
+
+  @@map("page_seo")
+}
+
+model SaleCampaign {
+  id        String   @id @default(uuid())
+  name      String
+  startAt   DateTime
+  endAt     DateTime
+  isActive  Boolean  @default(true)
+
+  products  SaleCampaignProduct[]
+
+  createdAt DateTime @default(now())
+
+  @@index([isActive, startAt, endAt])
+  @@map("sale_campaigns")
+}
+
+model SaleCampaignProduct {
+  campaignId String
+  productId  String
+
+  campaign SaleCampaign @relation(fields: [campaignId], references: [id])
+  product  Product      @relation(fields: [productId], references: [id])
+
+  @@id([campaignId, productId])
+  @@map("sale_campaign_products")
+}
+
+// ==========================
+// CART
+// ==========================
+model Cart {
+  id     String @id @default(uuid())
+  userId String
+
+  user  User       @relation(fields: [userId], references: [id])
+  items CartItem[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId])
+  @@map("carts")
+}
+
+model CartItem {
+  cartId           String
+  productVariantId String
+  quantity         Int
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@id([cartId, productVariantId])
+  @@map("cart_items")
+}
+
+// ==========================
+// ORDER
+// ==========================
+model Order {
+  id     String @id @default(uuid())
+  userId String
+  total  Int
+  status OrderStatus
+
+  user  User        @relation(fields: [userId], references: [id])
+  items OrderItem[]
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("orders")
+}
+
+model OrderItem {
+  orderId          String
+  productVariantId String
+
+  priceAtPurchase Int
+  quantity         Int
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@id([orderId, productVariantId])
+  @@index([productVariantId])
+  @@map("order_items")
+}
